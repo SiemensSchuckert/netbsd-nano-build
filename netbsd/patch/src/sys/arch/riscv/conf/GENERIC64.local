@@ -1,0 +1,30 @@
+#options		CONSADDR=0x04140000
+
+# Add Clock controller
+cv181xclk*	at fdt?	pass 1
+
+# Add Restart controller
+cvirestart*	at fdt?
+
+# Add TRNG
+cv18xxtrng*	at fdt?	pass 3
+
+# Add CryptoDMA
+cvcrypto*	at fdt?
+
+# Add SD host controller
+sdhc*	at fdt?
+
+# Enable Ethernet
+awge*		at fdt?
+
+# Add GPIO
+dwapbgpio*	at fdt?	pass 3
+gpioleds*	at fdt?
+gpiokeys*	at fdt?
+
+# Add temperature sensor
+cvtemp*		at fdt?
+
+# Add USB device mode
+cvusbd*		at fdt?

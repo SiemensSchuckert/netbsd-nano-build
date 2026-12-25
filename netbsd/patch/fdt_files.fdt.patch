@@ -1,0 +1,49 @@
+--- a/src/sys/arch/riscv/fdt/files.fdt
++++ b/src/sys/arch/riscv/fdt/files.fdt
+@@ -22,3 +22,46 @@
+ device	pcihost: pcibus
+ attach	pcihost at fdt with pcihost_fdt
+ file	arch/riscv/fdt/pcihost_fdt.c		pcihost_fdt
++
++# CV181x Clock controller
++device	cv181xclk: fdt_clock
++attach	cv181xclk at fdt
++file	arch/riscv/fdt/cv181x_clk.c			cv181xclk
++
++# Sophgo CV18xx / SG200x TRNG
++device	cv18xxtrng
++attach	cv18xxtrng at fdt with cv18xx_trng
++file	arch/riscv/fdt/cv181x_trng.c			cv18xx_trng
++
++# CV181x / SG2002 CryptoDMA
++device	cvcrypto: opencrypto, aes
++attach	cvcrypto at fdt with cv181x_crypto
++file	arch/riscv/fdt/cv181x_crypto.c			cv181x_crypto
++
++# CV181x Ethernet
++attach	awge at fdt with cv181x_dwmac: fdt_clock
++file	arch/riscv/fdt/cv181x_dwmac.c		cv181x_dwmac
++
++# CV181x APB GPIO
++device	dwapbgpio
++attach	dwapbgpio at fdt with dwapbgpio_fdt
++file	arch/riscv/fdt/cv181x_gpio.c		dwapbgpio_fdt
++
++# CV181x temperature sensor
++device	cvtemp: sysmon_envsys
++attach	cvtemp at fdt with cv181x_thermal
++file	arch/riscv/fdt/cv181x_thermal.c		cv181x_thermal
++
++# Sophgo/Cvitek CV181x SD host controller
++attach	sdhc at fdt with cv181x_sdhc_fdt
++file	arch/riscv/fdt/cv181x_sdhc.c		cv181x_sdhc_fdt
++
++# Sophgo/Cvitek CV181x restart driver
++device	cvirestart: fdt_power
++attach	cvirestart at fdt with cvirestart
++file	arch/riscv/fdt/cv181x_rst.c		cvirestart
++
++# CV181x USB device mode driver
++device cvusbd
++attach cvusbd at fdt with cv181x_usbd
++file   arch/riscv/fdt/cv181x_usbd.c		cv181x_usbd

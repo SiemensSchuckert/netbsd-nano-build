@@ -1,0 +1,1134 @@
+/dts-v1/;
+
+/ {
+	#address-cells = <0x02>;
+	model = "LicheeRv Nano";
+	#size-cells = <0x02>;
+	compatible = "cvitek,cv181x";
+
+	chosen {
+		bootargs = "root=wedge:netbsd/a cv181x.sdhs=1";
+		boot-hartid = <0x00>;
+		stdout-path = "serial0";
+	};
+
+	ethernet@4070000 {
+		snps,multicast-filter-bins = <0x00>;
+		phy-mode = "rmii";
+		snps,txpbl = <0x08>;
+		snps,mtl-rx-config = <&rxq_cfg>;
+		snps,aal;
+		clock-names = "stmmaceth", "ptp_ref";
+		snps,mtl-tx-config = <&txq_cfg>;
+		interrupts = <0x1f 0x04>;
+		clocks = <&eth_csrclk>, <&eth_ptpclk>;
+		interrupt-parent = <&plic>;
+		snps,rxpbl = <0x08>;
+		compatible = "cvitek,ethernet";
+		tx-fifo-depth = <0x2000>;
+		interrupt-names = "macirq";
+		rx-fifo-depth = <0x2000>;
+		reg = <0x00 0x4070000 0x00 0x10000>;
+		snps,axi-config = <&axi_cfg>;
+		snps,perfect-filter-entries = <0x01>;
+	};
+
+	rxq_cfg: rx-queues-config {
+		snps,rx-queues-to-use = <0x01>;
+
+		queue0 {
+		};
+	};
+
+	txq_cfg: tx-queues-config {
+		snps,tx-queues-to-use = <0x01>;
+
+		queue0 {
+		};
+	};
+
+	tpu@c100000 {
+		clock-names = "clk_tpu_axi", "clk_tpu_fab";
+		reg-names = "tdma", "tiu";
+		resets = <&rst 0x7>, <&rst 0x8>, <&rst 0x9>;
+		interrupts = <0x4b 0x04 0x4c 0x04>;
+		clocks = <&clk 0xf>, <&clk 0x10>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,tpu";
+		interrupt-names = "tiu_irq", "tdma_irq";
+		reg = <0x00 0xc100000 0x00 0x1000 0x00 0xc101000 0x00 0x1000>;
+		reset-names = "res_tdma", "res_tpu", "res_tpusys";
+	};
+
+	crypto@2060000 {
+		compatible = "sophgo,sg2002-cryptodma";
+		reg = <0x0 0x02060000 0x0 0x1000>;
+	};
+
+	rng@2070000 {
+		compatible = "sophgo,cv1800b-trng";
+		reg = <0x00 0x02070000 0x00 0x100>;
+		clocks = <&clk 0x16 &clk 0x17>;
+	};
+
+	rgn {
+		compatible = "cvitek,rgn";
+	};
+
+	audio_clock {
+		#clock-cells = <0x00>;
+		clock-frequency = <0x1770000>;
+		compatible = "fixed-clock";
+	};
+
+	eth_csrclk: eth_csrclk {
+		clock-output-names = "eth_csrclk";
+		#clock-cells = <0x00>;
+		clock-frequency = <0xee6b280>;
+		compatible = "fixed-clock";
+	};
+
+	cv-wd@3010000 {
+		resets = <&rst 0x30>;
+		interrupts = <0x3a 0x04>;
+		clocks = <&pclk>;
+		compatible = "snps,dw-wdt";
+		reg = <0x00 0x3010000 0x00 0x1000>;
+		interrupt-parent = <&plic>;
+	};
+
+	osc: oscillator {
+		clock-output-names = "osc";
+		#clock-cells = <0x00>;
+		clock-frequency = <0x17d7840>;
+		compatible = "fixed-clock";
+	};
+
+	saradc@30f0000 {
+		clock-names = "clk_saradc";
+		reg-names = "top_domain_saradc", "rtc_domain_saradc";
+		resets = <&rst 0x34>;
+		interrupts = <0x64 0x01>;
+		clocks = <&clk 0x15>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,saradc";
+		reg = <0x00 0x30f0000 0x00 0x1000 0x00 0x502c000 0x00 0x1000>;
+		reset-names = "res_saradc";
+	};
+
+	sound_adc {
+		cvi,model = "CV182XA";
+		compatible = "cvitek,cv182xa-adc";
+		cvi,card_name = "cv182xa_adc";
+	};
+
+	i2s@4100000 {
+		mclk_out = "false";
+		clock-names = "i2sclk";
+		interrupts = <0x28 0x04>;
+		clocks = <&i2s_mclk>, <0>;
+		interrupt-parent = <&plic>;
+		dma-names = "rx";
+		#sound-dai-cells = <0x00>;
+		compatible = "cvitek,cv1835-i2s";
+		capability = "rx";
+		reg = <0x00 0x4100000 0x00 0x2000>;
+		dmas = <&dmac 0x0 0x1 0x1>;
+		dev-id = <0x00>;
+	};
+
+	spi4 {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		num-chipselects = <0x01>;
+		cs-gpio = <&porta 0x18 0x1>;
+		miso-gpio = <&porta 0x17 0x0>;
+		compatible = "spi-gpio";
+		mosi-gpio = <&porta 0x19 0x0>;
+		status = "okay";
+		sck-gpio = <&porta 0x16 0x0>;
+
+		spidev@0 {
+			compatible = "spidev";
+			reg = <0x00>;
+		};
+	};
+
+	gpio@5021000 {
+		#address-cells = <0x01>;
+		#size-cells = <0x00>;
+		compatible = "snps,dw-apb-gpio";
+		reg = <0x00 0x5021000 0x00 0x1000>;
+
+		porte: gpio-controller@4 {
+			gpio-controller;
+			interrupts = <0x46 0x04>;
+			interrupt-parent = <&plic>;
+			compatible = "snps,dw-apb-gpio-port";
+			reg = <0x00>;
+			bank-name = "porte";
+			snps,nr-gpios = <0x20>;
+			#gpio-cells = <0x02>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+	};
+
+	eth_ptpclk: eth_ptpclk {
+		clock-output-names = "eth_ptpclk";
+		#clock-cells = <0x00>;
+		clock-frequency = <0x2faf080>;
+		compatible = "fixed-clock";
+	};
+
+	pclk: pclk {
+		#clock-cells = <0x00>;
+		clock-frequency = <0x17d7840>;
+		compatible = "fixed-clock";
+	};
+
+	sys {
+		compatible = "cvitek,sys";
+	};
+
+	cvi_vc_drv@b030000 {
+		reg-names = "vc_ctrl", "vc_sbm", "vc_addr_remap";
+		compatible = "cvitek,cvi_vc_drv";
+		reg = <0x00 0xb030000 0x00 0x100 0x00 0xb058000 0x00 0x100 0x00 0xb050000 0x00 0x400>;
+	};
+
+	vpss@a080000 {
+		clock-freq-vip-sys1 = <0x11e1a300>;
+		clock-names = "clk_sys_0", "clk_sys_1", "clk_sys_2", "clk_img_d", "clk_img_v", "clk_sc_top", "clk_sc_d", "clk_sc_v1", "clk_sc_v2", "clk_sc_v3";
+		reg-names = "sc";
+		interrupts = <0x19 0x04>;
+		clocks = <&clk 0x50>, <&clk 0x51>, <&clk 0x88>, <&clk 0x60>, <&clk 0x61>, <&clk 0x62>, <&clk 0x63>, <&clk 0x64>, <&clk 0x65>, <&clk 0x66>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,vpss";
+		interrupt-names = "sc";
+		reg = <0x00 0xa080000 0x00 0x10000 0x00 0xa0d1000 0x00 0x100>;
+	};
+
+	pwm@3063000 {
+		clocks = <&clk 0x33>;
+		#pwm-cells = <0x04>;
+		compatible = "cvitek,cvi-pwm";
+		reg = <0x00 0x3063000 0x00 0x1000>;
+	};
+
+	cvi-spif@10000000 {
+		reg-names = "spif";
+		sck-div = <0x03>;
+		interrupts = <0x5f 0x04>;
+		spi-max-frequency = <0x47868c0>;
+		interrupt-parent = <&plic>;
+		sck_mhz = <0x12c>;
+		compatible = "cvitek,cvi-spif";
+		bus-num = <0x00>;
+		reg = <0x00 0x10000000 0x00 0x10000000>;
+
+		spiflash {
+			spi-tx-bus-width = <0x04>;
+			spi-rx-bus-width = <0x04>;
+			compatible = "jedec,spi-nor";
+		};
+	};
+
+	gpio@3022000 {
+		#address-cells = <0x01>;
+		#size-cells = <0x00>;
+		compatible = "snps,dw-apb-gpio";
+		reg = <0x00 0x3022000 0x00 0x1000>;
+
+		gpio-controller@2 {
+			gpio-controller;
+			interrupts = <0x3e 0x04>;
+			interrupt-parent = <&plic>;
+			compatible = "snps,dw-apb-gpio-port";
+			reg = <0x00>;
+			bank-name = "portc";
+			snps,nr-gpios = <0x20>;
+			#gpio-cells = <0x02>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+	};
+
+	restart-controller@5025000 {
+		compatible = "cvitek,restart";
+		reg = <0x00 0x5025000 0x00 0x2000>;
+	};
+
+	pwm@3060000 {
+		clocks = <&clk 0x33>;
+		#pwm-cells = <0x04>;
+		compatible = "cvitek,cvi-pwm";
+		status = "okay";
+		reg = <0x00 0x3060000 0x00 0x1000>;
+	};
+
+	axi_cfg: stmmac-axi-config {
+		snps,wr_osr_lmt = <0x01>;
+		snps,blen = <0x04 0x08 0x10 0x00 0x00 0x00 0x00>;
+		snps,rd_osr_lmt = <0x02>;
+	};
+
+	sound_dac {
+		cvi,model = "CV182XA";
+		compatible = "cvitek,cv182xa-dac";
+		cvi,card_name = "cv182xa_dac";
+	};
+
+	jpu@b000000 {
+		clock-names = "clk_axi_video_codec", "clk_jpeg", "clk_apb_jpeg", "clk_vc_src0", "clk_vc_src1", "clk_vc_src2", "clk_cfg_reg_vc";
+		reg-names = "jpeg", "vc_ctrl", "vc_sbm";
+		resets = <&rst 0x4>;
+		interrupts = <0x14 0x04>;
+		clocks = <&clk 0x53>, <&clk 0x57>, <&clk 0x58>, <&clk 0x54>, <&clk 0x87>, <&clk 0x8e>, <&clk 0x8b>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,asic-jpeg";
+		interrupt-names = "jpeg";
+		reg = <0x00 0xb000000 0x00 0x300 0x00 0xb030000 0x00 0x100 0x00 0xb058000 0x00 0x100>;
+		reset-names = "jpeg";
+	};
+
+	wifi-sd@4320000 {
+		cap-sd-highspeed;
+		no-mmc;
+		sd-uhs-sdr25;
+		bus-width = <0x04>;
+		min-frequency = <0x61a80>;
+		non-removable;
+		64_addressing;
+		interrupts = <0x26 0x04>;
+		interrupt-parent = <&plic>;
+		no-sd;
+		compatible = "cvitek,cv181x-sdio";
+		status = "okay";
+		src-frequency = <0x165a0bc0>;
+		reg = <0x00 0x4320000 0x00 0x1000>;
+		max-frequency = <0x17d7840>;
+		pll_index = <0x07>;
+		reset_tx_rx_phy;
+		reg_names = "core_mem";
+		pll_reg = <0x300207c>;
+	};
+
+	wifi_pin {
+		wakeup-gpio = <&porte 0x6 0x0>;
+		poweron-gpio = <&porte 0x2 0x0>;
+		compatible = "cvitek,wifi-pin";
+	};
+
+	bt_pin {
+		poweron-gpio = <&porte 0x9 0x0>;
+		compatible = "cvitek,bt-pin";
+	};
+
+	base@a0c8000 {
+		reg-names = "vip_sys";
+		compatible = "cvitek,base";
+		reg = <0x00 0xa0c8000 0x00 0x20>;
+	};
+
+	cv-sd@4310000 {
+		cap-sd-highspeed;
+		reg-names = "core_mem";
+		no-mmc;
+		sd-uhs-sdr25;
+		bus-width = <0x04>;
+		min-frequency = <0x61a80>;
+		no-sdio;
+		64_addressing;
+		interrupts = <0x24 0x04>;
+		interrupt-parent = <&plic>;
+		no-1-8-v;
+		compatible = "cvitek,cv181x-sd";
+		src-frequency = <0x165a0bc0>;
+		reg = <0x00 0x4310000 0x00 0x1000>;
+		sd-uhs-sdr104;
+		max-frequency = <0x2faf080>;
+		cvi-cd-gpios = <&porta 0xd 0x1>;
+		pll_index = <0x06>;
+		cap-mmc-highspeed;
+		reset-names = "sdhci";
+		reset_tx_rx_phy;
+		sd-uhs-sdr50;
+		sd-uhs-sdr12;
+		pll_reg = <0x3002070>;
+	};
+
+	clk: clock-controller@3002000 {
+		clocks = <&osc>;
+		#clock-cells = <0x01>;
+		compatible = "cvitek,cv181x-clk";
+		reg = <0x00 0x3002000 0x00 0x1000>;
+	};
+
+	adc@300a100 {
+		clk_source = <0x4130000>;
+		clock-names = "i2sclk";
+		clocks = <&i2s_mclk>, <0>;
+		compatible = "cvitek,cv182xaadc";
+		reg = <0x00 0x300a100 0x00 0x100>;
+	};
+
+	thermal: thermal@30e0000 {
+		clock-names = "clk_tempsen";
+		interrupts = <0x10 0x04>;
+		clocks = <&clk 0x14>;
+		#thermal-sensor-cells = <0x01>;
+		compatible = "cvitek,cv181x-thermal";
+		interrupt-names = "tempsen";
+		reg = <0x00 0x30e0000 0x00 0x10000>;
+		reset-names = "tempsen";
+		interrupt-parent = <&plic>;
+	};
+
+	thermal-zones {
+
+		soc_thermal_0 {
+			polling-delay = <0x3e8>;
+			polling-delay-passive = <0x3e8>;
+			thermal-sensors = <&thermal 0x0>;
+
+			trips {
+
+				trip0: soc_thermal_trip_0 {
+					temperature = <0x1adb0>;
+					hysteresis = <0x1388>;
+					type = "passive";
+				};
+
+				trip1: soc_thermal_trip_1 {
+					temperature = <0x1d4c0>;
+					hysteresis = <0x1388>;
+					type = "passive";
+				};
+
+				soc_thermal_crtical_0 {
+					temperature = <0x1fbd0>;
+					hysteresis = <0x00>;
+					type = "critical";
+				};
+			};
+
+			cooling-maps {
+
+				map0 {
+					trip = <&trip0>;
+					cooling-device = <&cooling 0xffffffff 0x1>;
+				};
+
+				map1 {
+					trip = <&trip1>;
+					cooling-device = <&cooling 0xffffffff 0xffffffff>;
+				};
+			};
+		};
+	};
+
+	cooling: cooling {
+		clock-names = "clk_cpu", "clk_tpu_axi";
+		dev-freqs = <0x32a9f880 0x1dcd6500 0x1954fc40 0x165a0bc0 0x1954fc40 0x11e1a300>;
+		clocks = <&clk 0x98>, <&clk 0xf>;
+		compatible = "sophgo,cooling";
+		#cooling-cells = <0x02>;
+	};
+
+	mipi_tx {
+		clock-names = "clk_disp", "clk_dsi";
+		clocks = <&clk 0x69>, <&clk 0x6a>;
+		reset-gpio = <&porte 0x0 0x1>;
+		compatible = "cvitek,mipi_tx";
+		status = "okay";
+		pwm-gpio = <&porte 0x2 0x1>;
+	};
+
+	soc {
+		#address-cells = <0x02>;
+		#size-cells = <0x02>;
+		compatible = "simple-bus";
+		ranges;
+
+		clint@74000000 {
+			interrupts-extended = <&cpu0_intc 0x3>, <&cpu0_intc 0x7>;
+			compatible = "riscv,clint0";
+			reg = <0x00 0x74000000 0x00 0x10000>;
+			clint,has-no-64bit-mmio;
+		};
+
+		plic: interrupt-controller@70000000 {
+			#address-cells = <0x00>;
+			reg-names = "control";
+			interrupts-extended = <&cpu0_intc 0xffffffff>, <&cpu0_intc 0x9>;
+			compatible = "riscv,plic0";
+			#interrupt-cells = <0x02>;
+			reg = <0x00 0x70000000 0x00 0x4000000>;
+			riscv,ndev = <0x65>;
+			riscv,max-priority = <0x07>;
+			interrupt-controller;
+		};
+	};
+
+	mon@1040000 {
+		reg-names = "pcmon", "ddr_ctrl", "ddr_phyd", "ddr_aximon", "ddr_top";
+		interrupts = <0x5d 0x04>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,mon";
+		interrupt-names = "mon_irq";
+		reg = <0x00 0x1040000 0x00 0x1000 0x00 0x8004000 0x00 0x1000 0x00 0x8006000 0x00 0x1000 0x00 0x8008000 0x00 0x1000 0x00 0x800a000 0x00 0x1000>;
+	};
+
+	vo@a080000 {
+		clock-names = "clk_disp", "clk_dsi", "clk_bt";
+		reg-names = "sc", "vip_sys", "dphy";
+		clocks = <&clk 0x69>, <&clk 0x6a>, <&clk 0x68>;
+		compatible = "cvitek,vo";
+		reg = <0x00 0xa080000 0x00 0x10000 0x00 0xa0c8000 0x00 0xa0 0x00 0xa0d1000 0x00 0x100>;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		led-user {
+			linux,default-trigger = "activity";
+			gpios = <&porta 0xe 0x0>;
+		};
+	};
+
+	cvitek-ion {
+		compatible = "cvitek,cvitek-ion";
+
+		heap-carveout {
+			memory-region = <&ion>;
+			compatible = "cvitek,carveout";
+		};
+	};
+
+	wiegand1@3031000 {
+		clock-names = "clk_wgn", "clk_wgn1";
+		reg-names = "wiegand";
+		resets = <&rst 0x57>;
+		interrupts = <0x41 0x04>;
+		clocks = <&clk 0x81>, <&clk 0x83>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,wiegand";
+		reg = <0x00 0x3031000 0x00 0x1000>;
+		reset-names = "res_wgn";
+	};
+
+	dwa@a0c0000 {
+		clock-freq-vip-sys1 = <0x11e1a300>;
+		clock-names = "clk_sys_0", "clk_sys_1", "clk_sys_2", "clk_sys_3", "clk_sys_4", "clk_dwa";
+		reg-names = "dwa";
+		interrupts = <0x1c 0x04>;
+		clocks = <&clk 0x50>, <&clk 0x51>, <&clk 0x88>, <&clk 0x9a>, <&clk 0x9b>, <&clk 0x67>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,dwa";
+		interrupt-names = "dwa";
+		reg = <0x00 0xa0c0000 0x00 0x1000>;
+	};
+
+	pdm@41d0c00 {
+		clock-names = "i2sclk";
+		clocks = <&i2s_mclk>, <0>;
+		compatible = "cvitek,cv1835pdm";
+		reg = <0x00 0x41d0c00 0x00 0x100>;
+	};
+
+	sysdma_remap@3000154 {
+		compatible = "cvitek,sysdma_remap";
+		ch-remap = <0x00 0x05 0x02 0x03 0x26 0x26 0x04 0x07>;
+		int_mux = <0x7fc00>;
+		int_mux_base = <0x3000298>;
+		reg = <0x00 0x3000154 0x00 0x10>;
+	};
+
+	i2s_mclk: i2s_mclk {
+		clock-output-names = "i2s_mclk";
+		#clock-cells = <0x00>;
+		clock-frequency = <0x1770000>;
+		compatible = "fixed-clock";
+	};
+
+	cviaudio_core {
+		compatible = "cvitek,audio";
+	};
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x00 0x80000000 0x00 0xfe00000>;
+	};
+
+	i2s_subsys@4108000 {
+		master_base = <0x4110000>;
+		clock-names = "i2sclk", "clk_a0pll", "clk_sdma_aud0", "clk_sdma_aud1", "clk_sdma_aud2", "clk_sdma_aud3";
+		clocks = <&i2s_mclk>, <&clk 0x4>, <&clk 0x2d>, <&clk 0x2e>, <&clk 0x2f>, <&clk 0x30>;
+		compatible = "cvitek,i2s_tdm_subsys";
+		reg = <0x00 0x4108000 0x00 0x100>;
+	};
+
+	vcodec@b020000 {
+		clock-names = "clk_axi_video_codec", "clk_h264c", "clk_apb_h264c", "clk_h265c", "clk_apb_h265c", "clk_vc_src0", "clk_vc_src1", "clk_vc_src2", "clk_cfg_reg_vc";
+		reg-names = "h265", "h264", "vc_ctrl", "vc_sbm", "vc_addr_remap";
+		interrupts = <0x16 0x04 0x15 0x04 0x17 0x04>;
+		clocks = <&clk 0x53>, <&clk 0x55>, <&clk 0x59>, <&clk 0x56>, <&clk 0x5a>, <&clk 0x54>, <&clk 0x87>, <&clk 0x8e>, <&clk 0x8b>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,asic-vcodec";
+		interrupt-names = "h265", "h264", "sbm";
+		reg = <0x00 0xb020000 0x00 0x10000 0x00 0xb010000 0x00 0x10000 0x00 0xb030000 0x00 0x100 0x00 0xb058000 0x00 0x100 0x00 0xb050000 0x00 0x400>;
+	};
+
+	serial@4140000 {
+		reg-io-width = <0x04>;
+		interrupts = <0x2c 0x04>;
+		clocks = <&clk 0x39>;
+		interrupt-parent = <&plic>;
+		compatible = "snps,dw-apb-uart";
+		status = "okay";
+		reg = <0x00 0x4140000 0x00 0x1000>;
+		reg-shift = <0x02>;
+	};
+
+	serial@4150000 {
+		reg-io-width = <0x04>;
+		interrupts = <0x2d 0x04>;
+		clocks = <&clk 0x3b>;
+		interrupt-parent = <&plic>;
+		compatible = "snps,dw-apb-uart";
+		status = "okay";
+		reg = <0x00 0x4150000 0x00 0x1000>;
+		reg-shift = <0x02>;
+	};
+
+	serial@4160000 {
+		reg-io-width = <0x04>;
+		interrupts = <0x2e 0x04>;
+		clocks = <&clk 0x3d>;
+		interrupt-parent = <&plic>;
+		compatible = "snps,dw-apb-uart";
+		status = "okay";
+		reg = <0x00 0x4160000 0x00 0x1000>;
+		reg-shift = <0x02>;
+	};
+
+	serial@4170000 {
+		reg-io-width = <0x04>;
+		interrupts = <0x2f 0x04>;
+		clocks = <&clk 0x3f>;
+		interrupt-parent = <&plic>;
+		compatible = "snps,dw-apb-uart";
+		status = "okay";
+		reg = <0x00 0x4170000 0x00 0x1000>;
+		reg-shift = <0x02>;
+	};
+
+	serial@41c0000 {
+		reg-io-width = <0x04>;
+		interrupts = <0x30 0x04>;
+		interrupt-parent = <&plic>;
+		clock-frequency = <0x17d7840>;
+		compatible = "snps,dw-apb-uart";
+		status = "disabled";
+		reg = <0x00 0x41c0000 0x00 0x1000>;
+		reg-shift = <0x02>;
+	};
+
+	spi0: spi@4180000 {
+		#address-cells = <0x01>;
+		num-cs = <0x01>;
+		interrupts = <0x36 0x04>;
+		clocks = <&clk 0x71>;
+		#size-cells = <0x00>;
+		interrupt-parent = <&plic>;
+		compatible = "snps,dw-apb-ssi";
+		status = "okay";
+		reg = <0x00 0x4180000 0x00 0x10000>;
+
+		spidev@0 {
+			spi-max-frequency = <0xf4240>;
+			compatible = "rohm,dh2228fv";
+			reg = <0x00>;
+		};
+	};
+
+	spi1: spi@4190000 {
+		#address-cells = <0x01>;
+		num-cs = <0x01>;
+		interrupts = <0x37 0x04>;
+		clocks = <&clk 0x71>;
+		#size-cells = <0x00>;
+		interrupt-parent = <&plic>;
+		compatible = "snps,dw-apb-ssi";
+		status = "disabled";
+		reg = <0x00 0x4190000 0x00 0x10000>;
+
+		spidev@0 {
+			spi-max-frequency = <0xf4240>;
+			compatible = "rohm,dh2228fv";
+			reg = <0x00>;
+		};
+	};
+
+	spi2: spi@41a0000 {
+		#address-cells = <0x01>;
+		num-cs = <0x01>;
+		interrupts = <0x38 0x04>;
+		clocks = <&clk 0x71>;
+		#size-cells = <0x00>;
+		interrupt-parent = <&plic>;
+		compatible = "snps,dw-apb-ssi";
+		status = "okay";
+		reg = <0x00 0x41a0000 0x00 0x10000>;
+		bias-pull-up;
+
+		st7789@0 {
+			dc = <&porte 0x14 0x0>;
+			rotate = <0x00>;
+			reset = <&porte 0x13 0x1>;
+			rgb;
+			spi-max-frequency = <0x4c4b400>;
+			spi-cpol;
+			fps = <0x3c>;
+			compatible = "sitronix,st7789x";
+			buswidth = <0x08>;
+			status = "okay";
+			spi-cpha;
+			reg = <0x00>;
+			debug = <0x00>;
+		};
+	};
+
+	spi3: spi@41b0000 {
+		#address-cells = <0x01>;
+		num-cs = <0x01>;
+		interrupts = <0x39 0x04>;
+		clocks = <&clk 0x71>;
+		#size-cells = <0x00>;
+		interrupt-parent = <&plic>;
+		compatible = "snps,dw-apb-ssi";
+		status = "okay";
+		reg = <0x00 0x41b0000 0x00 0x10000>;
+
+		spidev@0 {
+			spi-max-frequency = <0xf4240>;
+			compatible = "rohm,dh2228fv";
+			reg = <0x00>;
+		};
+	};
+
+	i2c0: i2c@4000000 {
+		#address-cells = <0x01>;
+		resets = <&rst 0x1b>;
+		interrupts = <0x31 0x04>;
+		clocks = <&clk 0x72>;
+		#size-cells = <0x00>;
+		interrupt-parent = <&plic>;
+		clock-frequency = <0x61a80>;
+		compatible = "snps,designware-i2c";
+		status = "okay";
+		reg = <0x00 0x4000000 0x00 0x1000>;
+		reset-names = "i2c0";
+	};
+
+	i2c1: i2c@4010000 {
+		#address-cells = <0x01>;
+		resets = <&rst 0x1c>;
+		interrupts = <0x32 0x04>;
+		clocks = <&clk 0x72>;
+		#size-cells = <0x00>;
+		interrupt-parent = <&plic>;
+		clock-frequency = <0x61a80>;
+		compatible = "snps,designware-i2c";
+		status = "okay";
+		reg = <0x00 0x4010000 0x00 0x1000>;
+		reset-names = "i2c1";
+	};
+
+	i2c2: i2c@4020000 {
+		resets = <&rst 0x1d>;
+		interrupts = <0x33 0x04>;
+		clocks = <&clk 0x72>;
+		interrupt-parent = <&plic>;
+		clock-frequency = <0x186a0>;
+		compatible = "snps,designware-i2c";
+		status = "disabled";
+		reg = <0x00 0x4020000 0x00 0x1000>;
+		reset-names = "i2c2";
+	};
+
+	i2c3: i2c@4030000 {
+		resets = <&rst 0x1e>;
+		interrupts = <0x34 0x04>;
+		clocks = <&clk 0x72>;
+		interrupt-parent = <&plic>;
+		clock-frequency = <0x61a80>;
+		compatible = "snps,designware-i2c";
+		status = "okay";
+		reg = <0x00 0x4030000 0x00 0x1000>;
+		reset-names = "i2c3";
+	};
+
+	i2c4: i2c@4040000 {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		resets = <&rst 0x1f>;
+		interrupts = <0x35 0x04>;
+		clocks = <&clk 0x72>;
+		interrupt-parent = <&plic>;
+		clock-frequency = <0x61a80>;
+		compatible = "snps,designware-i2c";
+		status = "okay";
+		reg = <0x00 0x4040000 0x00 0x1000>;
+		reset-names = "i2c4";
+		scl-gpios = <&portb 0x1 0x0>;
+		sda-gpios = <&portb 0x2 0x0>;
+		scl-pinmux = <0x30010f0 0x02 0x03>;
+		sda-pinmux = <0x30010f4 0x02 0x03>;
+
+		gt9xx@14 {
+			compatible = "goodix,gt9xx";
+			status = "okay";
+			reg = <0x14>;
+			goodix,rst-gpio = <&porte 0x4 0x0>;
+			goodix,irq-gpio = <&porte 0x3 0x0>;
+		};
+
+		hynitron@5a {
+			hynitron,max-touch-number = <0x05>;
+			irq-gpio = <&porte 0x3 0x0>;
+			hynitron,irq-gpio = <&porte 0x3 0x0>;
+			posy-reverse = <0x01>;
+			max-touch-number = <0x05>;
+			hynitron,display-coords = <0x170 0x228>;
+			pos-swap = <0x00>;
+			reset-gpio = <&porte 0x4 0x0>;
+			compatible = "hynitron,hyn_ts", "hyn,7xx";
+			display-coords = <0x00 0x00 0x1e0 0x280>;
+			status = "okay";
+			reg = <0x5a>;
+			posx-reverse = <0x01>;
+			hynitron,reset-gpio = <&porte 0x4 0x0>;
+		};
+	};
+
+	aliases {
+		ethernet0 = "/ethernet@4070000";
+		serial0 = "/serial@4140000";
+		serial1 = "/serial@4150000";
+		serial2 = "/serial@4160000";
+		serial3 = "/serial@4170000";
+		serial4 = "/serial@41c0000";
+		spi0 = &spi0;
+		spi1 = &spi1;
+		spi2 = &spi2;
+		spi3 = &spi3;
+		i2c0 = &i2c0;
+		i2c1 = &i2c1;
+		i2c2 = &i2c2;
+		i2c3 = &i2c3;
+		i2c4 = &i2c4;
+	};
+
+	gpio-keys {
+		compatible = "gpio-keys";
+
+		key-user {
+			label = "User Key";
+			linux,code = <0x1af>;
+			debounce-interval = <0x01>;
+			gpios = <&porta 0x1e 0x1>;
+		};
+	};
+
+	pwm@3062000 {
+		clocks = <&clk 0x33>;
+		#pwm-cells = <0x04>;
+		compatible = "cvitek,cvi-pwm";
+		status = "okay";
+		reg = <0x00 0x3062000 0x00 0x1000>;
+	};
+
+	top_misc_ctrl@3000000 {
+		compatible = "syscon";
+		reg = <0x00 0x3000000 0x00 0x8000>;
+	};
+
+	gpio@3021000 {
+		#address-cells = <0x01>;
+		#size-cells = <0x00>;
+		compatible = "snps,dw-apb-gpio";
+		reg = <0x00 0x3021000 0x00 0x1000>;
+
+		portb: gpio-controller@1 {
+			gpio-controller;
+			interrupts = <0x3d 0x04>;
+			interrupt-parent = <&plic>;
+			compatible = "snps,dw-apb-gpio-port";
+			reg = <0x00>;
+			bank-name = "portb";
+			snps,nr-gpios = <0x20>;
+			#gpio-cells = <0x02>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+	};
+
+	fast_image@8fe00000 {
+		ion-size = <0x00>;
+		reg-names = "rtos_region";
+		compatible = "cvitek,rtos_image";
+		reg = <0x00 0x8fe00000 0x00 0x200000>;
+	};
+
+	dmac: dma@4330000 {
+		clock-names = "clk_sdma_axi";
+		dma-masters = [02];
+		interrupts = <0x1d 0x04>;
+		clocks = <&clk 0x2c>;
+		interrupt-parent = <&plic>;
+		block_size = <0x400>;
+		dma-requests = [10];
+		compatible = "snps,dmac-bm";
+		block-ts = <0x0f>;
+		chan_allocation_order = [00];
+		reg = <0x00 0x4330000 0x00 0x1000>;
+		dma-channels = [08];
+		axi_tr_width = <0x04>;
+		chan_priority = [01];
+		#dma-cells = <0x03>;
+		data-width = <0x04 0x04>;
+	};
+
+	dac@300a000 {
+		clock-names = "i2sclk";
+		clocks = <&i2s_mclk>, <0>;
+		compatible = "cvitek,cv182xadac";
+		status = "okay";
+		reg = <0x00 0x300a000 0x00 0x100>;
+	};
+
+	vi@a000000 {
+		clock-freq-vip-sys1 = <0x11e1a300>;
+		clock-names = "clk_sys_0", "clk_sys_1", "clk_sys_2", "clk_sys_3", "clk_axi", "clk_csi_be", "clk_raw", "clk_isp_top", "clk_csi_mac0", "clk_csi_mac1", "clk_csi_mac2";
+		interrupts = <0x18 0x04>;
+		clocks = <&clk 0x50>, <&clk 0x51>, <&clk 0x88>, <&clk 0x9a>, <&clk 0x4f>, <&clk 0x93>, <&clk 0x9d>, <&clk 0x5f>, <&clk 0x5d>, <&clk 0x5e>, <&clk 0x9f>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,vi";
+		interrupt-names = "isp";
+		reg = <0x00 0xa000000 0x00 0x80000>;
+	};
+
+	ive@a0a0000 {
+		reg-names = "ive_base";
+		interrupts = <0x61 0x04>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,ive";
+		interrupt-names = "ive_irq";
+		reg = <0x00 0xa0a0000 0x00 0x3100>;
+	};
+
+	rst: reset-controller@3003000 {
+		#reset-cells = <0x01>;
+		compatible = "cvitek,reset";
+		reg = <0x00 0x3003000 0x00 0x10>;
+	};
+
+	usb@4340000 {
+		g-np-tx-fifo-size = <0x20>;
+		clock-names = "clk_axi", "clk_apb", "clk_125m", "clk_33k", "clk_12m";
+		g-tx-fifo-size = <0x300 0x200 0x200 0x180 0x80 0x80>;
+		interrupts = <0x1e 0x04>;
+		clocks = <&clk 0x47>, <&clk 0x48>, <&clk 0x49>, <&clk 0x4a>, <&clk 0x4b>;
+		interrupt-parent = <&plic>;
+		g-rx-fifo-size = <0x218>;
+		compatible = "cvitek,cv182x-usb";
+		status = "okay";
+		vbus-gpio = <&portb 0x6 0x0>;
+		reg = <0x00 0x4340000 0x00 0x10000 0x00 0x3006000 0x00 0x58>;
+		g-use-dma;
+		dr_mode = "otg";
+	};
+
+	rtos_cmdqu@1900000 {
+		reg-names = "mailbox";
+		interrupts = <0x65 0x04>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,rtos_cmdqu";
+		interrupt-names = "mailbox";
+		reg = <0x00 0x1900000 0x00 0x1000>;
+	};
+
+	i2s@4130000 {
+		mclk_out = "true";
+		clock-names = "i2sclk";
+		interrupts = <0x2b 0x04>;
+		clocks = <&i2s_mclk>, <0>;
+		interrupt-parent = <&plic>;
+		dma-names = "tx";
+		#sound-dai-cells = <0x00>;
+		compatible = "cvitek,cv1835-i2s";
+		capability = "tx";
+		reg = <0x00 0x4130000 0x00 0x2000>;
+		dmas = <&dmac 0x7 0x1 0x1>;
+		dev-id = <0x03>;
+	};
+
+	gpio@3023000 {
+		#address-cells = <0x01>;
+		#size-cells = <0x00>;
+		compatible = "snps,dw-apb-gpio";
+		reg = <0x00 0x3023000 0x00 0x1000>;
+
+		gpio-controller@3 {
+			gpio-controller;
+			interrupts = <0x3f 0x04>;
+			interrupt-parent = <&plic>;
+			compatible = "snps,dw-apb-gpio-port";
+			reg = <0x00>;
+			bank-name = "portd";
+			snps,nr-gpios = <0x20>;
+			#gpio-cells = <0x02>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+	};
+
+	wiegand2@3032000 {
+		clock-names = "clk_wgn", "clk_wgn1";
+		reg-names = "wiegand";
+		resets = <&rst 0x58>;
+		interrupts = <0x42 0x04>;
+		clocks = <&clk 0x81>, <&clk 0x84>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,wiegand";
+		reg = <0x00 0x3032000 0x00 0x1000>;
+		reset-names = "res_wgn";
+	};
+
+	cpus {
+		#address-cells = <0x01>;
+		#size-cells = <0x00>;
+		timebase-frequency = <0x17d7840>;
+
+		cpu-map {
+
+			cluster0 {
+
+				core0 {
+					cpu = <&cpu0>;
+				};
+			};
+		};
+
+		cpu0: cpu@0 {
+			clock-frequency = <0x17d7840>;
+			device_type = "cpu";
+			compatible = "riscv";
+			mmu-type = "riscv,sv39";
+			status = "okay";
+			reg = <0x00>;
+			riscv,isa = "rv64imafdvcsu";
+
+			cpu0_intc: interrupt-controller {
+				compatible = "riscv,cpu-intc";
+				#interrupt-cells = <0x01>;
+				interrupt-controller;
+			};
+		};
+	};
+
+	pwm@3061000 {
+		clocks = <&clk 0x33>;
+		#pwm-cells = <0x04>;
+		compatible = "cvitek,cvi-pwm";
+		status = "okay";
+		reg = <0x00 0x3061000 0x00 0x1000>;
+	};
+
+	i2c5 {
+		compatible = "i2c-gpio";
+		status = "okay";
+		i2c-gpio,delay-us = <0x05>;
+		scl-gpios = <&porta 0xf 0x6>;
+		sda-gpios = <&porta 0x1b 0x6>;
+	};
+
+	gpio@3020000 {
+		#address-cells = <0x01>;
+		#size-cells = <0x00>;
+		compatible = "snps,dw-apb-gpio";
+		reg = <0x00 0x3020000 0x00 0x1000>;
+
+		porta: gpio-controller@0 {
+			gpio-controller;
+			interrupts = <0x3c 0x04>;
+			interrupt-parent = <&plic>;
+			compatible = "snps,dw-apb-gpio-port";
+			reg = <0x00>;
+			bank-name = "porta";
+			snps,nr-gpios = <0x20>;
+			#gpio-cells = <0x02>;
+			interrupt-controller;
+			#interrupt-cells = <2>;
+		};
+	};
+
+	reserved-memory {
+		#address-cells = <0x02>;
+		#size-cells = <0x02>;
+		ranges;
+
+		mmode_resv0: mmode_resv0@80000000 {
+			reg = <0x00 0x80000000 0x00 0x80000>;
+			no-map;
+		};
+
+		ion: ion {
+			compatible = "ion-region";
+			size = <0x00 0x00>;
+		};
+	};
+
+	clk-reset-controller@3002000 {
+		#reset-cells = <0x01>;
+		compatible = "cvitek,clk-reset";
+		reg = <0x00 0x3002000 0x00 0x08>;
+	};
+
+	cif@a0c2000 {
+		snsr-reset = <&porte 0x1 0x1>;
+		clock-names = "clk_cam0", "clk_cam1", "clk_sys_2", "clk_mipimpll", "clk_disppll", "clk_fpll";
+		reg-names = "csi_mac0", "csi_wrap0", "csi_mac1", "csi_mac2", "pad_ctrl";
+		resets = <&rst 0x46>, <&rst 0x48>, <&rst 0x47>, <&rst 0x49>;
+		interrupts = <0x1a 0x04 0x1b 0x04>;
+		clocks = <&clk 0x5b>, <&clk 0x5c>, <&clk 0x88>, <&clk 0x3>, <&clk 0x5>, <&clk 0x2>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,cif";
+		interrupt-names = "csi0", "csi1";
+		reg = <0x00 0xa0c2000 0x00 0x2000 0x00 0xa0d0000 0x00 0x1000 0x00 0xa0c4000 0x00 0x2000 0x00 0xa0c6000 0x00 0x2000 0x00 0x3001c30 0x00 0x30>;
+		reset-names = "phy0", "phy1", "phy-apb0", "phy-apb1";
+	};
+
+	wiegand0@3030000 {
+		clock-names = "clk_wgn", "clk_wgn1";
+		reg-names = "wiegand";
+		resets = <&rst 0x56>;
+		interrupts = <0x40 0x04>;
+		clocks = <&clk 0x81>, <&clk 0x82>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,wiegand";
+		reg = <0x00 0x3030000 0x00 0x1000>;
+		reset-names = "res_wgn";
+	};
+
+	rtc@5026000 {
+		clock-names = "clk_rtc";
+		interrupts = <0x11 0x04>;
+		clocks = <&clk 0x13>;
+		interrupt-parent = <&plic>;
+		compatible = "cvitek,rtc";
+		reg = <0x00 0x5026000 0x00 0x1000 0x00 0x5025000 0x00 0x1000>;
+	};
+};

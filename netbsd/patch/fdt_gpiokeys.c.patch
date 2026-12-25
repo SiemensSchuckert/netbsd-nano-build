@@ -1,0 +1,85 @@
+--- a/src/sys/dev/fdt/gpiokeys.c
++++ b/src/sys/dev/fdt/gpiokeys.c
+@@ -36,6 +36,7 @@
+ #include <sys/kmem.h>
+ #include <sys/bus.h>
+ #include <sys/gpio.h>
++#include <sys/sysctl.h>
+ 
+ #include <dev/sysmon/sysmonvar.h>
+ #include <dev/sysmon/sysmon_taskq.h>
+@@ -102,6 +103,8 @@
+ 
+ 	device_t	sc_wskbddev;
+ 	int		sc_enabled;
++
++	struct sysctllog *sc_sysctllog;
+ };
+ 
+ CFATTACH_DECL_NEW(gpiokeys, sizeof(struct gpiokeys_softc),
+@@ -153,6 +156,56 @@
+ 	return of_compatible_match(faa->faa_phandle, compat_data);
+ }
+ 
++/*
++ * sysctl handler: read the live level of the key's GPIO pin.
++ * Returns 1 if the key is pressed (honouring GPIO_ACTIVE_LOW from the
++ * device tree), 0 if released.
++ */
++static int
++gpiokeys_sysctl_state(SYSCTLFN_ARGS)
++{
++	struct sysctlnode node = *rnode;
++	struct gpiokeys_key * const key = node.sysctl_data;
++	int val;
++
++	if (key == NULL || key->key_pin == NULL)
++		return ENXIO;
++
++	val = fdtbus_gpio_read(key->key_pin) ? 1 : 0;
++
++	node.sysctl_data = &val;
++	return sysctl_lookup(SYSCTLFN_CALL(&node));
++}
++
++static void
++gpiokeys_sysctl_setup(struct gpiokeys_softc *sc)
++{
++	const struct sysctlnode *rnode;
++	struct gpiokeys_key *key;
++	char name[16];
++	int i;
++
++	/* hw.<devname> */
++	if (sysctl_createv(&sc->sc_sysctllog, 0, NULL, &rnode,
++	    CTLFLAG_PERMANENT, CTLTYPE_NODE, device_xname(sc->sc_dev),
++	    SYSCTL_DESCR("GPIO keys"), NULL, 0, NULL, 0,
++	    CTL_HW, CTL_CREATE, CTL_EOL) != 0)
++		return;
++
++	/* hw.<devname>.keyN: 1 = pressed, 0 = released */
++	i = 0;
++	for (key = sc->sc_keys; key != NULL; key = key->key_next, i++) {
++		if (key->key_pin == NULL)
++			continue;
++		snprintf(name, sizeof(name), "key%d", i);
++		sysctl_createv(&sc->sc_sysctllog, 0, &rnode, NULL,
++		    CTLFLAG_READONLY, CTLTYPE_INT, name,
++		    SYSCTL_DESCR(key->key_label),
++		    gpiokeys_sysctl_state, 0, (void *)key, 0,
++		    CTL_CREATE, CTL_EOL);
++	}
++}
++
+ static void
+ gpiokeys_attach(device_t parent, device_t self, void *aux)
+ {
+@@ -258,6 +311,8 @@
+ 
+ 	aprint_normal("\n");
+ 
++	gpiokeys_sysctl_setup(sc);
++
+ 	if (use_wskbddev > 0) {
+ 		struct wskbddev_attach_args a;
+ 		memset(&a, 0, sizeof(a));

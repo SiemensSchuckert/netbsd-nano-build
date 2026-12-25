@@ -1,0 +1,6 @@
+#makeoptions	CPPFLAGS+="-DCV181X_SDHC_DMA=0"
+makeoptions	CPPFLAGS+="-DCOM_TOLERANCE=35"
+#makeoptions	CPPFLAGS+="-DCVUSBD_DEBUG"
+#makeoptions	CPPFLAGS+="-DCVUSBD_FORCE_FS"
+makeoptions	CPPFLAGS+="-DCVUSBD_DMA"
+

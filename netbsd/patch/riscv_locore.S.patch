@@ -1,0 +1,24 @@
+--- a/src/sys/arch/riscv/riscv/locore.S
++++ b/src/sys/arch/riscv/riscv/locore.S
+@@ -175,8 +175,7 @@
+ 	PTR_LA	s4, _C_LABEL(l3_pte)
+ #endif
+ #endif
+-	PTR_LA	s7, _C_LABEL(mmutables_end)
+-
++	PTR_LA	s7, _C_LABEL(__bss_end__)
+ 
+ 	// s2	L1 PDE (SV32:4MiB megapages, SV{39,48}: 2MiB megapages)
+ 	// s3	L2 PDE (_LP64 SV39 only)
+@@ -216,6 +215,11 @@
+ 
+ 	call	clear_bss		// zero through kernel_end (inc. stack)
+ 
++	PTR_LA	a0, _C_LABEL(mmutables_start)
++	PTR_LA	a1, _C_LABEL(mmutables_end)
++
++	call	clear_bss
++
+ 	li	s7, PTE_V		// page table pointer {X,W,R} = {0,0,0}
+ 
+ 	// We allocated the kernel first PDE page so let's insert in the

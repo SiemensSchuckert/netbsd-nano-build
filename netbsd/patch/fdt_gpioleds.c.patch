@@ -1,0 +1,311 @@
+--- a/src/sys/dev/fdt/gpioleds.c
++++ b/src/sys/dev/fdt/gpioleds.c
+@@ -36,6 +36,11 @@
+ #include <sys/kmem.h>
+ #include <sys/bus.h>
+ #include <sys/gpio.h>
++#include <sys/callout.h>
++#include <sys/cpu.h>
++#include <sys/sched.h>
++#include <sys/mutex.h>
++#include <sys/sysctl.h>
+ 
+ #include <dev/led.h>
+ 
+@@ -44,7 +49,241 @@
+ static int	gpioleds_match(device_t, cfdata_t, void *);
+ static void	gpioleds_attach(device_t, device_t, void *);
+ 
+-CFATTACH_DECL_NEW(gpioleds, 0, gpioleds_match, gpioleds_attach, NULL, NULL);
++#define	GPIOLEDS_MAXPINS	8
++#define	ACTIVITY_TICK_MS	100
++
++/*
++ * Mode names for hw.<xname>.mode.  GPIOLEDS_MODE_LEN is the size of the
++ * longest name including its NUL; it is used both for the local buffer in
++ * the sysctl handler and as the advertised node size (a size of 0 makes
++ * sysctl(8) fail with ENOMEM).
++ */
++#define	GPIOLEDS_MODE_ACTIVITY_STR	"activity"
++#define	GPIOLEDS_MODE_ON_STR		"on"
++#define	GPIOLEDS_MODE_OFF_STR		"off"
++
++#define	GPIOLEDS_MAX(a, b)	((a) > (b) ? (a) : (b))
++
++#define	GPIOLEDS_MODE_LEN						\
++    GPIOLEDS_MAX(sizeof(GPIOLEDS_MODE_ACTIVITY_STR),		\
++    GPIOLEDS_MAX(sizeof(GPIOLEDS_MODE_ON_STR),			\
++    sizeof(GPIOLEDS_MODE_OFF_STR)))
++
++enum { MODE_ACTIVITY = 0, MODE_ON, MODE_OFF };
++
++static const char * const gpioleds_modes[] = {
++	[MODE_ACTIVITY]	= GPIOLEDS_MODE_ACTIVITY_STR,
++	[MODE_ON]	= GPIOLEDS_MODE_ON_STR,
++	[MODE_OFF]	= GPIOLEDS_MODE_OFF_STR,
++};
++
++struct gpioleds_softc {
++	device_t		sc_dev;
++	kmutex_t		sc_lock;	/* protects sc_mode, activity LED */
++	struct sysctllog	*sc_log;
++	struct fdtbus_gpio_pin	*sc_pins[GPIOLEDS_MAXPINS];
++	u_int			sc_npins;
++
++	/* the LED with linux,default-trigger = "activity" (at most one) */
++	struct fdtbus_gpio_pin	*sc_apin;
++	callout_t		sc_callout;
++	uint64_t		sc_last_used;
++	uint64_t		sc_last_total;
++	int			sc_time_left;	/* ms */
++	int			sc_state;
++	int			sc_mode;
++};
++
++CFATTACH_DECL_NEW(gpioleds, sizeof(struct gpioleds_softc),
++    gpioleds_match, gpioleds_attach, NULL, NULL);
++
++static void
++gpioleds_cpu_sample(uint64_t *usedp, uint64_t *totalp, u_int *ncpusp)
++{
++	CPU_INFO_ITERATOR cii;
++	struct cpu_info *ci;
++	uint64_t used = 0, total = 0;
++	u_int ncpus = 0;
++	int i;
++
++	for (CPU_INFO_FOREACH(cii, ci)) {
++		const uint64_t *cp = ci->ci_schedstate.spc_cp_time;
++
++		for (i = 0; i < CPUSTATES; i++)
++			total += cp[i];
++		used += cp[CP_USER] + cp[CP_NICE] + cp[CP_SYS] + cp[CP_INTR];
++		ncpus++;
++	}
++	*usedp = used;
++	*totalp = total;
++	*ncpusp = ncpus;
++}
++
++/*
++ * "activity" trigger, ported from Linux drivers/leds/trigger/ledtrig-activity.c
++ * (Willy Tarreau).  Idle: faint 10ms flash every ~1s.  Load raises the blink
++ * rate up to 10Hz, then the duty cycle grows up to 90ms on / 10ms off.
++ */
++static void
++gpioleds_activity_tick(void *priv)
++{
++	struct gpioleds_softc * const sc = priv;
++	uint64_t used, total, dused, dtotal;
++	u_int ncpus, usage, target;
++	int delay, ticks;
++
++	mutex_enter(&sc->sc_lock);
++
++	/* Mode changed (or shutdown): stop, don't reschedule. */
++	if (sc->sc_mode != MODE_ACTIVITY) {
++		mutex_exit(&sc->sc_lock);
++		return;
++	}
++
++	gpioleds_cpu_sample(&used, &total, &ncpus);
++
++	dtotal = total - sc->sc_last_total;
++	dused = used - sc->sc_last_used;
++	sc->sc_last_total = total;
++	sc->sc_last_used = used;
++
++	if (dtotal == 0)
++		usage = 0;
++	else if (dused >= dtotal)
++		usage = 100;
++	else
++		usage = (u_int)(100 * dused / dtotal);
++
++	sc->sc_time_left -= ACTIVITY_TICK_MS;
++	if (sc->sc_time_left <= 0) {
++		sc->sc_time_left = 0;
++		sc->sc_state = !sc->sc_state;
++		fdtbus_gpio_write(sc->sc_apin, sc->sc_state);
++	}
++
++	target = (ncpus > 1) ? (100 / ncpus) : 50;
++
++	if (usage < target)
++		delay = sc->sc_state ?
++		    10 :				/* ON  */
++		    990 - 900 * usage / target;		/* OFF */
++	else
++		delay = sc->sc_state ?
++		    10 + 80 * (usage - target) / (100 - target) :  /* ON  */
++		    90 - 80 * (usage - target) / (100 - target);   /* OFF */
++
++	if (sc->sc_time_left == 0 || delay <= sc->sc_time_left)
++		sc->sc_time_left = delay;
++
++	delay = sc->sc_time_left < ACTIVITY_TICK_MS ?
++	    sc->sc_time_left : ACTIVITY_TICK_MS;
++	ticks = mstohz(delay);
++	callout_schedule(&sc->sc_callout, ticks > 0 ? ticks : 1);
++
++	mutex_exit(&sc->sc_lock);
++}
++
++/* Switch the activity LED to a new mode.  Process context only (may sleep). */
++static void
++gpioleds_set_mode(struct gpioleds_softc *sc, int mode)
++{
++	uint64_t used, total;
++	u_int ncpus;
++
++	mutex_enter(&sc->sc_lock);
++	if (sc->sc_mode == mode) {
++		mutex_exit(&sc->sc_lock);
++		return;
++	}
++	sc->sc_mode = mode;	/* a running tick will now bail out */
++	mutex_exit(&sc->sc_lock);
++
++	callout_halt(&sc->sc_callout, NULL);
++
++	mutex_enter(&sc->sc_lock);
++	if (sc->sc_mode != mode) {	/* raced with shutdown */
++		mutex_exit(&sc->sc_lock);
++		return;
++	}
++	switch (mode) {
++	case MODE_ON:
++		fdtbus_gpio_write(sc->sc_apin, 1);
++		break;
++	case MODE_OFF:
++		fdtbus_gpio_write(sc->sc_apin, 0);
++		break;
++	case MODE_ACTIVITY:
++		gpioleds_cpu_sample(&used, &total, &ncpus);
++		sc->sc_last_used = used;
++		sc->sc_last_total = total;
++		sc->sc_time_left = 0;
++		sc->sc_state = 0;
++		callout_schedule(&sc->sc_callout, mstohz(ACTIVITY_TICK_MS));
++		break;
++	}
++	mutex_exit(&sc->sc_lock);
++}
++
++static int
++gpioleds_sysctl_mode(SYSCTLFN_ARGS)
++{
++	struct sysctlnode node = *rnode;
++	struct gpioleds_softc *sc = node.sysctl_data;
++	char buf[GPIOLEDS_MODE_LEN];
++	u_int i;
++	int error;
++
++	strlcpy(buf, gpioleds_modes[sc->sc_mode], sizeof(buf));
++	node.sysctl_data = buf;
++	node.sysctl_size = sizeof(buf);
++
++	error = sysctl_lookup(SYSCTLFN_CALL(&node));
++	if (error || newp == NULL)
++		return error;
++
++	for (i = 0; i < __arraycount(gpioleds_modes); i++) {
++		if (strcmp(buf, gpioleds_modes[i]) == 0) {
++			gpioleds_set_mode(sc, i);
++			return 0;
++		}
++	}
++	return EINVAL;
++}
++
++static void
++gpioleds_sysctl_setup(struct gpioleds_softc *sc)
++{
++	const struct sysctlnode *rnode;
++
++	if (sysctl_createv(&sc->sc_log, 0, NULL, &rnode,
++	    CTLFLAG_PERMANENT, CTLTYPE_NODE, device_xname(sc->sc_dev),
++	    SYSCTL_DESCR("GPIO LED controls"),
++	    NULL, 0, NULL, 0, CTL_HW, CTL_CREATE, CTL_EOL) != 0)
++		return;
++
++	sysctl_createv(&sc->sc_log, 0, &rnode, NULL,
++	    CTLFLAG_READWRITE, CTLTYPE_STRING, "mode",
++	    SYSCTL_DESCR("Activity LED mode: activity, on or off"),
++	    gpioleds_sysctl_mode, 0, (void *)sc, GPIOLEDS_MODE_LEN,
++	    CTL_CREATE, CTL_EOL);
++}
++
++/* Called by pmf_system_shutdown() on halt/reboot, regardless of mode. */
++static bool
++gpioleds_shutdown(device_t self, int how)
++{
++	struct gpioleds_softc * const sc = device_private(self);
++	u_int i;
++
++	mutex_enter(&sc->sc_lock);
++	sc->sc_mode = MODE_OFF;		/* tick will no longer touch the pin */
++	callout_stop(&sc->sc_callout);	/* non-sleeping */
++	for (i = 0; i < sc->sc_npins; i++)
++		fdtbus_gpio_write(sc->sc_pins[i], 0);
++	mutex_exit(&sc->sc_lock);
++
++	return true;
++}
+ 
+ static int
+ gpioleds_get(void *priv)
+@@ -78,13 +317,21 @@
+ static void
+ gpioleds_attach(device_t parent, device_t self, void *aux)
+ {
++	struct gpioleds_softc * const sc = device_private(self);
+ 	const struct fdt_attach_args *faa = aux;
+ 	const int phandle = faa->faa_phandle;
+ 	struct fdtbus_gpio_pin *pin;
+ 	const char *default_state;
++	const char *trigger;
+ 	char label[64];
+ 	int child;
+ 
++	sc->sc_dev = self;
++	sc->sc_mode = MODE_OFF;
++	mutex_init(&sc->sc_lock, MUTEX_DEFAULT, IPL_NONE);
++	callout_init(&sc->sc_callout, CALLOUT_MPSAFE);
++	callout_setfunc(&sc->sc_callout, gpioleds_activity_tick, sc);
++
+ 	aprint_naive("\n");
+ 	aprint_normal(":");
+ 
+@@ -105,13 +352,31 @@
+ 
+ 		aprint_normal(" %s", label);
+ 
++		/* Remember the pin so shutdown can switch it off */
++		if (sc->sc_npins < GPIOLEDS_MAXPINS)
++			sc->sc_pins[sc->sc_npins++] = pin;
++
+ 		/* Set default state */
+ 		default_state = fdtbus_get_string(child, "default-state");
+ 		if (default_state && strcmp(default_state, "on") == 0)
+ 			gpioleds_set(pin, LED_STATE_ON);
+ 		else if (default_state && strcmp(default_state, "off") == 0)
+ 			gpioleds_set(pin, LED_STATE_OFF);
++
++		/* Software trigger, as in Linux (first such LED only) */
++		trigger = fdtbus_get_string(child, "linux,default-trigger");
++		if (trigger != NULL && strcmp(trigger, "activity") == 0 &&
++		    sc->sc_apin == NULL) {
++			sc->sc_apin = pin;
++			gpioleds_set_mode(sc, MODE_ACTIVITY);
++		}
+ 	}
+ 
+ 	aprint_normal("\n");
++
++	if (sc->sc_apin != NULL)
++		gpioleds_sysctl_setup(sc);
++
++	if (!pmf_device_register1(self, NULL, NULL, gpioleds_shutdown))
++		aprint_error_dev(self, "couldn't establish shutdown handler\n");
+ }

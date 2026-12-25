@@ -1,0 +1,3 @@
+bsd_boot 'setenv serverip 192.168.0.206 && tftpboot 0x80200000 netbsd.bin && tftpboot 0x81000000 netbsd-boot.bin && tftpboot 0x81200000 licheerv-nano-e.dtb && fdt addr 0x81200000 && dcache flush && icache flush && go 0x81000000'
+dtb_upd 'setenv serverip 192.168.0.206 && tftpboot 0x81200000 licheerv-nano-e.dtb && fatrm mmc 0:1 licheerv-nano-e.dtb && fatwrite mmc 0:1 0x81200000 licheerv-nano-e.dtb ${filesize}'
+kupd 'setenv serverip 192.168.0.206 && tftpboot 0x80200000 netbsd.bin && fatrm mmc 0:1 netbsd.bin && fatwrite mmc 0:1 0x80200000 netbsd.bin ${filesize}'

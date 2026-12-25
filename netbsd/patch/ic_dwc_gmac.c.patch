@@ -1,0 +1,11 @@
+--- a/src/sys/dev/ic/dwc_gmac.c
++++ b/src/sys/dev/ic/dwc_gmac.c
+@@ -940,7 +940,7 @@
+ 	mutex_enter(&sc->sc_txq.t_mtx);
+ 	sc->sc_txbusy = false;
+ 	mutex_exit(&sc->sc_txq.t_mtx);
+-
++	mii_mediachg(&sc->sc_mii);
+ 	return 0;
+ }
+ 

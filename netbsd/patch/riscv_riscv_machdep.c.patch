@@ -1,0 +1,14 @@
+--- a/src/sys/arch/riscv/riscv/riscv_machdep.c
++++ b/src/sys/arch/riscv/riscv/riscv_machdep.c
+@@ -471,7 +471,10 @@
+ 
+ 	printf("rebooting...\n");
+ 
+-	sbi_system_reset(SBI_RESET_TYPE_COLDREBOOT, SBI_RESET_REASON_NONE);
++	struct sbiret ret = sbi_system_reset(SBI_RESET_TYPE_COLDREBOOT, SBI_RESET_REASON_NONE);
++	printf("SBI SRST failed (error %ld), using platform reset\n\n", ret.error);
++	fdtbus_power_reset();
++	printf("platform reset failed\n");
+ spin:
+ 	for (;;) {
+ 		asm volatile("wfi" ::: "memory");
