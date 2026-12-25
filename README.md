@@ -68,4 +68,7 @@ Rufus can be used in Windows.
 <br />
 <br />  
 
+> Used U-Boot partition build scripts from this repository:\
+> https://github.com/scpcom/sophgo-sg200x-debian
+
 
