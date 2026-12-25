@@ -1,0 +1,44 @@
+name: Build and Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v6
+
+      - name: Run build script
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential \
+            patch \
+            makefs \
+            device-tree-compiler \
+            u-boot-tools \
+            mtools \
+            gcc-riscv64-linux-gnu \
+            binutils-riscv64-linux-gnu \
+            libssl-dev \
+            uuid-dev \
+            libgnutls28-dev
+          sudo chmod +x ./buildim.sh
+          sudo ./buildim.sh
+
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: v0.5.1
+          name: Release v0.5.1
+          files: |
+            licheerv/**
+          generate_release_notes: false
+          fail_on_unmatched_files: true
